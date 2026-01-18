@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ekosistemde Besin Ağı - Etkileşimli Sınav</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @keyframes bounce-in {
+            0% { transform: scale(0.3); opacity: 0; }
+            50% { transform: scale(1.05); opacity: 1; }
+            70% { transform: scale(0.9); }
+            100% { transform: scale(1); }
+        }
+        .animate-bounce-in {
+            animation: bounce-in 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        body { background-color: #f3f4f6; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Inline SVG Icons for maximum reliability
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const icons = {
+                search: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
+                book: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>,
+                play: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="5 3 19 12 5 21 5 3"/></svg>,
+                check: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M20 6 9 17l-5-5"/></svg>,
+                x: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>,
+                clock: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+                award: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>,
+                info: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>,
+                refresh: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>,
+                volume: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            };
+            return icons[name] || null;
+        };
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('kesfet');
+            const [currentQuestion, setCurrentQuestion] = useState(0);
+            const [score, setScore] = useState(0);
+            const [timeLeft, setTimeLeft] = useState(600);
+            const [quizStarted, setQuizStarted] = useState(false);
+            const [quizEnded, setQuizEnded] = useState(false);
+            const [answers, setAnswers] = useState(Array(10).fill(null));
+            const [showFeedback, setShowFeedback] = useState(null);
+
+            const timerRef = useRef(null);
+
+            const playSound = (type) => {
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioCtx.createOscillator();
+                    const gainNode = audioCtx.createGain();
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioCtx.destination);
+
+                    if (type === 'correct') {
+                        oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+                        oscillator.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.1);
+                        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                        oscillator.start();
+                        oscillator.stop(audioCtx.currentTime + 0.1);
+                    } else if (type === 'wrong') {
+                        oscillator.type = 'square';
+                        oscillator.frequency.setValueAtTime(110, audioCtx.currentTime);
+                        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                        oscillator.start();
+                        oscillator.stop(audioCtx.currentTime + 0.2);
+                    }
+                } catch (e) { console.log("Audio not supported"); }
+            };
+
+            const questions = [
+                {
+                    q: "Bir besin piramidinde üreticiden son tüketiciye doğru gidildikçe aşağıdakilerden hangisinin artması beklenir?",
+                    options: ["Biyokütle", "Aktarılan enerji miktarı", "Biyolojik birikim (zehirli madde)", "Birey sayısı", "Enerji verimliliği"],
+                    correct: 2
+                },
+                {
+                    q: "Besin ağındaki ayrıştırıcı canlılar ile ilgili hangisi yanlıştır?",
+                    options: ["Her trofik düzeyle ilişkilidirler.", "Hücre dışı sindirim yapabilirler.", "Organik atıkları inorganik maddelere çevirirler.", "Sadece ototrof canlılarla beslenirler.", "Madde döngüsünde kilit rol oynarlar."],
+                    correct: 3
+                },
+                {
+                    q: "Enerji piramidinde her basamakta enerjinin yaklaşık $90\\%$'ının kaybedilmesinin temel nedeni nedir?",
+                    options: ["Isı kaybı ve metabolik faaliyetler", "Tüketicilerin az olması", "Güneş ışığının yetersizliği", "Ayrıştırıcıların enerjiyi çalması", "Fotosentez hızının düşük olması"],
+                    correct: 0
+                },
+                {
+                    q: "Bir ekosistemde dokularında en fazla DDT birikimi gözlenen canlı genellikle hangisidir?",
+                    options: ["Otlar (Üreticiler)", "Çekirgeler (1. Tüketici)", "Kurbağalar (2. Tüketici)", "Yılanlar (3. Tüketici)", "Kartallar (Apex Avcı)"],
+                    correct: 4
+                },
+                {
+                    q: "Besin ağında yer alan 'Omnivor' canlılar için hangisi doğrudur?",
+                    options: ["Sadece etle beslenirler.", "Sadece otla beslenirler.", "Hem bitkisel hem hayvansal beslenirler.", "Sadece inorganik madde tüketirler.", "Kemosentez yaparlar."],
+                    correct: 2
+                },
+                {
+                    q: "Trofik düzeylerle ilgili olarak; Otçullar (Herbivorlar) kaçıncı trofik düzeyde yer alır?",
+                    options: ["1. Trofik Düzey", "2. Trofik Düzey", "3. Trofik Düzey", "4. Trofik Düzey", "5. Trofik Düzey"],
+                    correct: 1
+                },
+                {
+                    q: "Besin zincirinde yer alan birincil tüketicilerin sayısı aniden azalırsa hangisinin gerçekleşmesi beklenir?",
+                    options: ["Üretici sayısının azalması", "İkincil tüketici sayısının artması", "Üretici sayısının artması", "Enerji akışının hızlanması", "Ayrıştırıcıların yok olması"],
+                    correct: 2
+                },
+                {
+                    q: "Biyokütle (Biyomas) piramidi hakkında hangisi doğrudur?",
+                    options: ["Yukarı doğru gidildikçe toplam ağırlık artar.", "En büyük biyokütle üreticilere aittir.", "Tüketicilerin biyokütlesi sabittir.", "Zehirli madde miktarı biyokütleyi artırır.", "Piramidin en üstünde biyokütle maksimumdur."],
+                    correct: 1
+                },
+                {
+                    q: "Hangi canlı grubu ışık enerjisini kimyasal bağ enerjisine dönüştürerek besin ağını başlatır?",
+                    options: ["Saprotroflar", "Karnivorlar", "Herbivorlar", "Fotoototroflar", "Parazitler"],
+                    correct: 3
+                },
+                {
+                    q: "Besin ağında enerji akışı ile ilgili hangisi 'tek yönlüdür' ifadesini açıklar?",
+                    options: ["Enerjinin sürekli döngüye girmesi", "Enerjinin güneşten gelip ısı olarak uzaya yayılması", "Tüketicilerin kendi enerjisini üretmesi", "Ayrıştırıcıların enerjiyi üreticiye vermesi", "Bitkilerin gece enerji üretmesi"],
+                    correct: 1
+                }
+            ];
+
+            useEffect(() => {
+                if (quizStarted && timeLeft > 0 && !quizEnded) {
+                    timerRef.current = setInterval(() => {
+                        setTimeLeft(prev => prev - 1);
+                    }, 1000);
+                } else if (timeLeft === 0) {
+                    endQuiz();
+                }
+                return () => clearInterval(timerRef.current);
+            }, [quizStarted, timeLeft, quizEnded]);
+
+            const startQuiz = () => {
+                setQuizStarted(true);
+                setQuizEnded(false);
+                setTimeLeft(600);
+                setScore(0);
+                setCurrentQuestion(0);
+                setAnswers(Array(10).fill(null));
+            };
+
+            const endQuiz = () => {
+                setQuizEnded(true);
+                clearInterval(timerRef.current);
+            };
+
+            const handleAnswer = (optionIndex) => {
+                if (showFeedback !== null) return;
+                const isCorrect = optionIndex === questions[currentQuestion].correct;
+                const newAnswers = [...answers];
+                newAnswers[currentQuestion] = optionIndex;
+                setAnswers(newAnswers);
+                setShowFeedback(isCorrect ? 'correct' : 'wrong');
+                playSound(isCorrect ? 'correct' : 'wrong');
+                if (isCorrect) setScore(prev => prev + 10);
+                setTimeout(() => {
+                    setShowFeedback(null);
+                    if (currentQuestion < 9) setCurrentQuestion(prev => prev + 1);
+                    else endQuiz();
+                }, 1000);
+            };
+
+            const formatTime = (seconds) => {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            };
+
+            return (
+                <div className="min-h-screen py-8 flex flex-col items-center px-4">
+                    <div className="max-w-2xl w-full bg-white rounded-xl shadow-xl overflow-hidden border border-gray-200">
+                        {/* Post Header */}
+                        <div className="p-4 flex items-center border-b border-gray-100 bg-white">
+                            <div className="w-12 h-12 bg-green-600 rounded-full flex items-center justify-center text-white font-bold text-xl mr-3 shadow-inner">NK</div>
+                            <div>
+                                <h1 className="font-bold text-lg text-gray-800">Biyoloji Sınav Etkileşim Oyunları</h1>
+                                <p className="text-xs text-gray-500 font-medium">Şimdi • Naci Karhan tarafından paylaşıldı</p>
+                            </div>
+                        </div>
+
+                        {/* Navigation */}
+                        <div className="flex bg-gray-50 border-b border-gray-200">
+                            {[
+                                { id: 'kesfet', icon: 'search', label: 'Keşfet' },
+                                { id: 'ozet', icon: 'book', label: 'Özet' },
+                                { id: 'dene', icon: 'play', label: 'Kendini Dene' }
+                            ].map(tab => (
+                                <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                                    className={`flex-1 py-4 flex items-center justify-center gap-2 transition-all ${activeTab === tab.id ? 'bg-white text-green-600 border-b-4 border-green-600 font-bold scale-105' : 'text-gray-500 hover:bg-gray-100'}`}>
+                                    <Icon name={tab.icon} className={activeTab === tab.id ? 'text-green-600' : ''} /> {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Content Container */}
+                        <div className="p-8 min-h-[450px]">
+                            {activeTab === 'kesfet' && (
+                                <div className="space-y-6 animate-in fade-in duration-500">
+                                    <h2 className="text-2xl font-bold text-green-700 border-b pb-2">Besin Ağı ve Enerji Akışı</h2>
+                                    <p className="text-gray-700 leading-relaxed text-lg">
+                                        Ekosistemdeki canlılar, birbirlerini tüketerek enerjiyi aktarırlar. Bu karmaşık ve iç içe geçmiş zincirlere <b>Besin Ağı</b> diyoruz.
+                                    </p>
+                                    <div className="bg-green-50 p-5 rounded-xl border-l-8 border-green-500 shadow-sm">
+                                        <p className="text-green-900 font-medium italic">"Unutma: Enerji her zaman üreticiden son tüketiciye doğru tek yönlü akar ve her basamakta bir kısmı ısı olarak doğaya yayılır."</p>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
+                                        <div className="p-4 bg-blue-50 rounded-lg border border-blue-100 text-center hover:shadow-md transition cursor-default">
+                                            <div className="font-bold text-blue-700 text-lg">Üreticiler</div>
+                                            <div className="text-xs text-blue-600 mt-1">Güneş Enerjisi $\rightarrow$ Besin</div>
+                                        </div>
+                                        <div className="p-4 bg-orange-50 rounded-lg border border-orange-100 text-center hover:shadow-md transition cursor-default">
+                                            <div className="font-bold text-orange-700 text-lg">Tüketiciler</div>
+                                            <div className="text-xs text-orange-600 mt-1">Hazır Besin Alımı</div>
+                                        </div>
+                                        <div className="p-4 bg-purple-50 rounded-lg border border-purple-100 text-center hover:shadow-md transition cursor-default">
+                                            <div className="font-bold text-purple-700 text-lg">Ayrıştırıcılar</div>
+                                            <div className="text-xs text-purple-600 mt-1">Madde Döngüsü</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'ozet' && (
+                                <div className="space-y-6 animate-in slide-in-from-right duration-500">
+                                    <h2 className="text-2xl font-bold text-green-700 border-b pb-2">YKS Altın Notlar</h2>
+                                    <div className="space-y-4">
+                                        {[
+                                            { t: "$10\\%$ Kuralı", d: "Enerjinin sadece bir kısmı üst basamağa geçer." },
+                                            { t: "Biyolojik Birikim", d: "Zehirli maddeler üst basamaklarda maksimumdur." },
+                                            { t: "Biyokütle", d: "Tabandan tavana gidildikçe toplam kütle azalır." },
+                                            { t: "Enerji Akışı", d: "Tek yönlüdür; güneşten başlar, ısı olarak biter." }
+                                        ].map((item, i) => (
+                                            <div key={i} className="flex items-start gap-4 p-3 hover:bg-gray-50 rounded-lg transition">
+                                                <Icon name="check" className="text-green-500 mt-1 shrink-0" size={24} />
+                                                <div>
+                                                    <span className="font-bold text-green-800 text-lg">{item.t}:</span>
+                                                    <p className="text-gray-600">{item.d}</p>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'dene' && (
+                                <div className="h-full">
+                                    {!quizStarted && !quizEnded ? (
+                                        <div className="text-center py-12 space-y-6">
+                                            <div className="w-28 h-28 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto shadow-inner animate-pulse">
+                                                <Icon name="clock" size={56} />
+                                            </div>
+                                            <h2 className="text-3xl font-extrabold text-gray-800">Hazır mısın?</h2>
+                                            <p className="text-gray-500 text-lg">10 soru • 10 dakika • Sesli Geri Bildirim</p>
+                                            <button onClick={startQuiz} className="bg-green-600 hover:bg-green-700 text-white px-10 py-4 rounded-full font-bold text-xl shadow-lg transform transition active:scale-95">Sınavı Başlat</button>
+                                        </div>
+                                    ) : quizEnded ? (
+                                        <div className="text-center py-8 animate-bounce-in">
+                                            <Icon name="award" size={80} className="mx-auto text-yellow-500 mb-6" />
+                                            <h2 className="text-3xl font-bold text-gray-800 mb-2">Sınav Tamamlandı!</h2>
+                                            <div className="text-5xl font-black text-green-600 mb-6">Puan: {score} / 100</div>
+                                            <div className="bg-gray-50 p-6 rounded-2xl mb-8 border-2 border-dashed border-gray-200">
+                                                <p className="text-xl text-gray-700 font-medium">
+                                                    {score >= 80 ? "🎯 Muazzam! Ekoloji senin işin." : score >= 50 ? "📈 İyi gidiyorsun, biraz daha tekrarla!" : "🌱 Temelleri tekrar gözden geçirmelisin."}
+                                                </p>
+                                            </div>
+                                            <button onClick={startQuiz} className="flex items-center justify-center gap-2 mx-auto text-green-600 font-bold text-lg hover:underline transition">
+                                                <Icon name="refresh" /> Yeniden Dene
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-6">
+                                            <div className="flex justify-between items-center bg-gray-100 p-4 rounded-xl">
+                                                <div className="font-bold text-green-700">Soru {currentQuestion + 1} / 10</div>
+                                                <div className={`flex items-center gap-2 font-mono font-bold text-lg ${timeLeft < 60 ? 'text-red-500' : 'text-gray-700'}`}>
+                                                    <Icon name="clock" /> {formatTime(timeLeft)}
+                                                </div>
+                                                <div className="text-blue-600 font-bold">Puan: {score}</div>
+                                            </div>
+                                            <div className="w-full bg-gray-200 h-3 rounded-full">
+                                                <div className="bg-green-500 h-full transition-all duration-500 rounded-full" style={{ width: `${((currentQuestion + 1) / 10) * 100}%` }}></div>
+                                            </div>
+                                            <div className="min-h-[80px]">
+                                                <h3 className="text-xl font-bold text-gray-800 leading-tight">{questions[currentQuestion].q}</h3>
+                                            </div>
+                                            <div className="space-y-3">
+                                                {questions[currentQuestion].options.map((option, idx) => (
+                                                    <button key={idx} onClick={() => handleAnswer(idx)} disabled={showFeedback !== null}
+                                                        className={`w-full p-4 text-left border-2 rounded-xl transition-all flex items-center justify-between group
+                                                            ${showFeedback !== null && idx === questions[currentQuestion].correct ? 'border-green-500 bg-green-50 text-green-700 shadow-md' : 
+                                                              showFeedback === 'wrong' && answers[currentQuestion] === idx ? 'border-red-500 bg-red-50 text-red-700' : 
+                                                              'border-gray-200 hover:border-green-400 hover:bg-green-50 hover:shadow-sm'}`}>
+                                                        <span className="flex items-center gap-4">
+                                                            <span className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center font-bold text-sm bg-white group-hover:border-green-500">{String.fromCharCode(65 + idx)}</span>
+                                                            <span className="font-medium">{option}</span>
+                                                        </span>
+                                                        {showFeedback !== null && idx === questions[currentQuestion].correct && <Icon name="check" className="text-green-500" />}
+                                                        {showFeedback === 'wrong' && answers[currentQuestion] === idx && <Icon name="x" className="text-red-500" />}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Social Footer */}
+                        <div className="p-5 border-t border-gray-100 bg-gray-50 flex flex-col items-center gap-3">
+                            <div className="flex gap-8 w-full justify-center text-gray-500 font-bold text-sm uppercase tracking-wider">
+                                <span className="flex items-center gap-2 text-green-600"><Icon name="volume" size={16} /> Ses Açık</span>
+                                <span>YKS Hazırlık</span>
+                                <span>MEB 2024</span>
+                            </div>
+                            <div className="pt-2 border-t border-gray-200 w-full text-center">
+                                <p className="text-sm text-gray-400 font-semibold tracking-widest">TASARIM: NACİ KARHAN</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="mt-8 text-center max-w-lg bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                        <h4 className="font-bold text-green-700 mb-2">Değerlendirme Notu</h4>
+                        <p className="text-sm text-gray-500 leading-relaxed italic">Bu etkileşimli sınav, YKS müfredatındaki "Ekosistem Ekolojisi" konusunu pekiştirmek amacıyla hazırlanmıştır. Bilimsel doğruluk ve pedagojik yaklaşım ön planda tutulmuştur.</p>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
